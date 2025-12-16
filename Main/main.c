@@ -110,6 +110,80 @@ void list_devices()
 			printf("Dispositivo: %s - %s\n", devices[i].name, devices[i].in_use ? "En uso" : "Disponible");
 		}
 }
+void edit_files()
+{
+    char filename[64];
+    printf("[EDITOR] Ingrese el nombre del archivo a editar: ");
+    scanf("%63s", filename);
+
+    sem_wait(&file_lock);
+    File *file_to_edit = NULL;
+    for (int i = 0; i < MAX_FILES; i++)
+    {
+        if (file_system[i].used && strcmp(file_system[i].name, filename) == 0)
+        {
+            file_to_edit = &file_system[i];
+            break;
+        }
+    }
+
+    if (!file_to_edit)
+    {
+        printf("[EDITOR] Archivo '%s' no encontrado.\n", filename);
+        sem_post(&file_lock);
+        return;
+    }
+
+    char buffer[FILE_SIZE];
+    strncpy(buffer, file_to_edit->data, FILE_SIZE);
+
+    printf("[EDITOR] Editando archivo '%s'. Comandos:\n", filename);
+    printf("  :q   -> salir sin guardar\n");
+    printf("  :wq  -> guardar y salir\n");
+
+    char line[256];
+    char *ptr = buffer;
+    bool done = false;
+
+    while (!done)
+    {
+        printf("[EDITOR] > ");
+        fgets(line, sizeof(line), stdin);
+
+        // Remover el salto de línea
+        line[strcspn(line, "\n")] = 0;
+
+        if (strcmp(line, ":q") == 0)
+        {
+            done = true;
+        }
+        else if (strcmp(line, ":wq") == 0)
+        {
+            strncpy(file_to_edit->data, buffer, FILE_SIZE);
+            printf("[EDITOR] Archivo '%s' guardado.\n", filename);
+            done = true;
+        }
+        else
+        {
+            // Añadir línea al buffer si hay espacio
+            if ((ptr - buffer) + strlen(line) + 2 < FILE_SIZE)
+            {
+                strcpy(ptr, line);
+                ptr += strlen(line);
+                *ptr = '\n';
+                ptr++;
+                *ptr = '\0';
+            }
+            else
+            {
+                printf("[EDITOR] No hay espacio suficiente en el archivo.\n");
+            }
+        }
+    }
+
+    sem_post(&file_lock);
+}
+
 
 void system_status()
 {
@@ -145,6 +219,7 @@ void command_interface()
 			else if (strcmp(command, "status") == 0) system_status();
 			else if (strcmp(command, "files") == 0) list_files();
 			else if (strcmp(command, "devices") == 0) list_devices();
+			else if (strcmp(command, "vi") == 0) edit_files();
 			else printf("[ERROR] Comando no reconocido.\n");
 		}
 }
